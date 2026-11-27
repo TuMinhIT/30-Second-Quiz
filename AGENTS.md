@@ -23,7 +23,7 @@ Tài liệu này định nghĩa các quy tắc và context để AI Agent hiểu
 - **State**: Zustand — KHÔNG dùng Redux hay Context API cho global state
 - **Routing**: React Router v6 (data router pattern)
 - **Firebase**: SDK v9+ (modular, tree-shakable) — KHÔNG dùng SDK v8 compat
-- **Package manager**: pnpm — KHÔNG dùng npm hay yarn
+- **Package manager**: npm — KHÔNG dùng pnpm hay yarn
 
 ---
 

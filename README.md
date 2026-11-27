@@ -92,7 +92,7 @@
 ### 1. Yêu Cầu
 
 - Node.js >= 18
-- pnpm >= 8 (khuyến nghị) hoặc npm
+- npm >= 9
 - Tài khoản Firebase (free)
 
 ### 2. Cài Đặt
@@ -100,7 +100,7 @@
 ```bash
 # Clone & cài dependencies
 cd 30-Second-Quiz
-pnpm install
+npm install
 
 # Copy env template
 cp .env.example .env.local
@@ -117,14 +117,14 @@ cp .env.example .env.local
 ### 4. Chạy Dev Server
 
 ```bash
-pnpm dev
+npm run dev
 # → http://localhost:5173
 ```
 
 ### 5. Deploy
 
 ```bash
-pnpm build
+npm run build
 firebase deploy
 ```
 

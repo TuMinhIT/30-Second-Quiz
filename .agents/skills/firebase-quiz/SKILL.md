@@ -16,7 +16,7 @@ Hướng dẫn setup và làm việc với Firebase trong dự án 30-Second Qui
 
 ### Cài Firebase CLI
 ```bash
-pnpm add -D firebase-tools
+npm install -D firebase-tools
 ```
 
 ### Login & Init

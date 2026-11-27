@@ -15,7 +15,7 @@ Hướng dẫn parse file Word (.docx) thành ngân hàng câu hỏi trắc nghi
 ## 1. Thư Viện Sử Dụng
 
 ```bash
-pnpm add mammoth
+npm install mammoth
 ```
 
 mammoth.js chuyển `.docx` → HTML hoặc plain text. Ta dùng **plain text** để parse câu hỏi.

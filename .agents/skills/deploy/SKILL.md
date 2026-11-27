@@ -13,7 +13,7 @@ Hướng dẫn build và deploy 30-Second Quiz lên Firebase Hosting.
 
 ## 1. Điều Kiện Tiên Quyết
 
-- [ ] Firebase CLI đã cài: `pnpm add -D firebase-tools`
+- [ ] Firebase CLI đã cài: `npm install -D firebase-tools`
 - [ ] Đã login: `npx firebase login`
 - [ ] `.firebaserc` đã có project ID đúng
 - [ ] `firebase.json` đã cấu hình đúng
