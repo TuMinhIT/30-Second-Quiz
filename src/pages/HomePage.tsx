@@ -1,12 +1,119 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { BookOpen, Play, Search, Trash2, Upload } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Spinner } from '@/components/ui/Spinner';
+import { useAuthStore } from '@/store/authStore';
+import { useQuestionSetStore } from '@/store/questionSetStore';
+
 export function HomePage() {
+  const user = useAuthStore((s) => s.user);
+  const { sets, loading, error, fetchSets, removeSet } = useQuestionSetStore();
+  const [keyword, setKeyword] = useState('');
+
+  useEffect(() => {
+    void fetchSets();
+  }, [fetchSets]);
+
+  const filteredSets = sets.filter((item) =>
+    item.name.toLowerCase().includes(keyword.trim().toLowerCase())
+  );
+
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="text-2xl font-bold text-slate-900">
-        30-Second Quiz
-      </h1>
-      <p className="mt-2 text-slate-600">
-        Hệ thống ôn tập trắc nghiệm từ file Word đã sẵn sàng để phát triển.
-      </p>
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Thư viện bộ đề ôn tập
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Chọn bộ câu hỏi có sẵn hoặc upload file Word (.docx) mới.
+          </p>
+        </div>
+        <Link to="/upload">
+          <Button>
+            <Upload className="h-4 w-4" />
+            Upload file Word
+          </Button>
+        </Link>
+      </div>
+
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input
+          type="text"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          placeholder="Tìm kiếm bộ câu hỏi..."
+          className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-4 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+        />
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <Spinner label="Đang tải danh sách bộ đề..." />
+      ) : filteredSets.length === 0 ? (
+        <EmptyState
+          icon={<BookOpen className="h-10 w-10" />}
+          title="Chưa có bộ câu hỏi nào"
+          description="Hãy upload file Word (.docx) để tự động trích xuất câu hỏi và bắt đầu ôn tập."
+          action={
+            <Link to="/upload">
+              <Button>Upload bộ đề đầu tiên</Button>
+            </Link>
+          }
+        />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {filteredSets.map((setItem) => (
+            <Card key={setItem.id} className="flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="text-base font-bold text-slate-900">
+                    {setItem.name}
+                  </h2>
+                  <Badge variant="primary">
+                    {setItem.totalQuestions} câu
+                  </Badge>
+                </div>
+                {setItem.description && (
+                  <p className="mt-1.5 line-clamp-2 text-sm text-slate-600">
+                    {setItem.description}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                <Link to={`/sets/${setItem.id}`}>
+                  <Button size="sm">
+                    <Play className="h-3.5 w-3.5" />
+                    Cấu hình &amp; Làm bài
+                  </Button>
+                </Link>
+
+                {user?.uid === setItem.ownerId && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void removeSet(setItem.id)}
+                    title="Xóa bộ đề"
+                  >
+                    <Trash2 className="h-4 w-4 text-slate-400 hover:text-danger-600" />
+                  </Button>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
