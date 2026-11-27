@@ -22,9 +22,11 @@ export function MainLayout() {
             to="/"
             className="flex items-center gap-2 text-lg font-bold text-primary-600"
           >
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-600 text-sm font-bold text-white">
-              30s
-            </span>
+            <img
+              src="/logo.jpg"
+              alt="30-Second Quiz"
+              className="h-8 w-8 rounded-lg object-cover"
+            />
             <span className="hidden sm:inline">30-Second Quiz</span>
           </Link>
 

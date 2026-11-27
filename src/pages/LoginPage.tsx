@@ -18,9 +18,11 @@ export function LoginPage() {
   return (
     <div className="mx-auto flex max-w-md flex-col items-center justify-center py-10">
       <Card className="w-full p-8 text-center">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-600 text-xl font-bold text-white shadow-sm">
-          30s
-        </div>
+        <img
+          src="/logo.jpg"
+          alt="30-Second Quiz"
+          className="mx-auto mb-4 h-16 w-16 rounded-2xl object-cover shadow-sm"
+        />
         <h1 className="text-2xl font-bold text-slate-900">30-Second Quiz</h1>
         <p className="mt-2 text-sm text-slate-600">
           Biến file Word trắc nghiệm thành bài thi thử với bộ đếm 30 giây/câu và
