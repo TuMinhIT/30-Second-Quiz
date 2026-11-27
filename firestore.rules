@@ -18,30 +18,19 @@ service cloud.firestore {
     }
 
     // ── Question Sets ─────────────────────────────────────────
+    // Tạm thời mở quyền truy cập public khi tắt đăng nhập
     match /questionSets/{setId} {
-      // Mọi user đã đăng nhập có thể đọc bộ câu hỏi
-      allow read: if isAuthenticated();
-      // Chỉ user đã đăng nhập mới tạo được
-      allow create: if isAuthenticated()
-        && request.resource.data.ownerId == request.auth.uid;
-      // Chỉ chủ sở hữu mới sửa/xóa
-      allow update, delete: if isAuthenticated()
-        && resource.data.ownerId == request.auth.uid;
+      allow read, write: if true;
 
       // Subcollection: câu hỏi
       match /questions/{questionId} {
-        allow read: if isAuthenticated();
-        allow write: if isAuthenticated()
-          && get(/databases/$(database)/documents/questionSets/$(setId)).data.ownerId == request.auth.uid;
+        allow read, write: if true;
       }
     }
 
     // ── Quiz Sessions ─────────────────────────────────────────
     match /quizSessions/{sessionId} {
-      allow read: if isAuthenticated()
-        && resource.data.userId == request.auth.uid;
-      allow create: if isAuthenticated()
-        && request.resource.data.userId == request.auth.uid;
+      allow read, create: if true;
       // Không cho phép update/delete — lịch sử là immutable
       allow update, delete: if false;
     }

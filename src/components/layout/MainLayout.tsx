@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { BarChart3, History, Home, LogOut, Upload } from 'lucide-react';
-import { useAuthStore } from '@/store/authStore';
+import { AUTH_DISABLED, useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/Button';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }): string =>
@@ -51,7 +51,7 @@ export function MainLayout() {
             </nav>
           )}
 
-          {user && (
+          {user && !AUTH_DISABLED && (
             <div className="flex items-center gap-3">
               <div className="hidden items-center gap-2 sm:flex">
                 {user.photoURL && (
