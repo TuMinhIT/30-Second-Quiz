@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Play, Search, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Pencil, Play, Search, Trash2, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -15,8 +15,9 @@ export function HomePage() {
   const [keyword, setKeyword] = useState('');
 
   useEffect(() => {
-    void fetchSets();
-  }, [fetchSets]);
+    if (!user?.uid) return;
+    void fetchSets(user.uid);
+  }, [user?.uid, fetchSets]);
 
   const filteredSets = sets.filter((item) =>
     item.name.toLowerCase().includes(keyword.trim().toLowerCase())
@@ -27,10 +28,11 @@ export function HomePage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            Thư viện bộ đề ôn tập
+            Thư viện bộ đề của {user?.displayName ?? 'bạn'}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Chọn bộ câu hỏi có sẵn hoặc upload file Word (.docx) mới.
+            Bộ đề được lưu trữ riêng theo tài khoản. Chọn bộ câu hỏi có sẵn
+            hoặc upload file Word (.docx) mới.
           </p>
         </div>
         <Link to="/upload">
@@ -91,13 +93,21 @@ export function HomePage() {
                 )}
               </div>
 
-              <div className="flex items-center justify-between border-t border-slate-100 pt-3">
-                <Link to={`/sets/${setItem.id}`}>
-                  <Button size="sm">
-                    <Play className="h-3.5 w-3.5" />
-                    Cấu hình &amp; Làm bài
-                  </Button>
-                </Link>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <div className="flex items-center gap-2">
+                  <Link to={`/sets/${setItem.id}`}>
+                    <Button size="sm">
+                      <Play className="h-3.5 w-3.5" />
+                      Làm bài
+                    </Button>
+                  </Link>
+                  <Link to={`/sets/${setItem.id}?tab=edit`}>
+                    <Button variant="outline" size="sm">
+                      <Pencil className="h-3.5 w-3.5" />
+                      Tìm &amp; sửa
+                    </Button>
+                  </Link>
+                </div>
 
                 {user?.uid === setItem.ownerId && (
                   <Button

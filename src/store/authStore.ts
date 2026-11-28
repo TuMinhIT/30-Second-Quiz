@@ -1,20 +1,11 @@
 import { create } from 'zustand';
 import {
   signInWithGoogle,
+  signInWithUsername,
   signOutUser,
   subscribeToAuthChanges,
 } from '@/services/authService';
 import type { UserProfile } from '@/types';
-
-/** Tạm thời tắt đăng nhập để bất cứ ai có link đều dùng được */
-export const AUTH_DISABLED = true;
-
-const GUEST_USER: UserProfile = {
-  uid: 'guest',
-  displayName: 'Khách',
-  email: null,
-  photoURL: null,
-};
 
 interface AuthState {
   user: UserProfile | null;
@@ -22,33 +13,41 @@ interface AuthState {
   loading: boolean;
   error: string | null;
   initAuthListener: () => () => void;
+  loginWithUsername: (username: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   clearError: () => void;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
-  user: AUTH_DISABLED ? GUEST_USER : null,
-  initialized: AUTH_DISABLED,
+  user: null,
+  initialized: false,
   loading: false,
   error: null,
 
   initAuthListener: () => {
-    if (AUTH_DISABLED) {
-      set({ user: GUEST_USER, initialized: true, loading: false });
-      return () => {};
-    }
     return subscribeToAuthChanges((user) => {
       set({ user, initialized: true, loading: false });
     });
   },
 
+  loginWithUsername: async (username: string) => {
+    set({ loading: true, error: null });
+    try {
+      const user = await signInWithUsername(username);
+      set({ user, initialized: true, loading: false });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Đăng nhập thất bại';
+      set({ error: message, loading: false });
+    }
+  },
+
   loginWithGoogle: async () => {
-    if (AUTH_DISABLED) return;
     set({ loading: true, error: null });
     try {
       const user = await signInWithGoogle();
-      set({ user, loading: false });
+      set({ user, initialized: true, loading: false });
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Đăng nhập Google thất bại';
@@ -57,13 +56,13 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
-    if (AUTH_DISABLED) return;
     set({ loading: true, error: null });
     try {
       await signOutUser();
       set({ user: null, loading: false });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Đăng xuất thất bại';
+      const message =
+        err instanceof Error ? err.message : 'Đăng xuất thất bại';
       set({ error: message, loading: false });
     }
   },

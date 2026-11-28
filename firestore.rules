@@ -12,9 +12,9 @@ service cloud.firestore {
     }
 
     // ── Users ─────────────────────────────────────────────────
+    // Mở quyền cho phép lưu hồ sơ khi đăng nhập bằng tên user hoặc Google
     match /users/{userId} {
-      allow read:  if isOwner(userId);
-      allow write: if isOwner(userId);
+      allow read, write: if true;
     }
 
     // ── Question Sets ─────────────────────────────────────────

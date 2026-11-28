@@ -7,6 +7,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  updateDoc,
   where,
   writeBatch,
   type Timestamp,
@@ -138,4 +139,116 @@ export const deleteQuestionSet = async (setId: string): Promise<void> => {
   }
 
   await deleteDoc(doc(db, QUESTION_SETS_COLLECTION, setId));
+};
+
+export type UpdateQuestionInput = Partial<
+  Pick<Question, 'content' | 'options' | 'correctAnswer' | 'explanation'>
+>;
+
+export const updateQuestionInSet = async (
+  setId: string,
+  questionId: string,
+  updates: UpdateQuestionInput
+): Promise<void> => {
+  const questionRef = doc(
+    db,
+    QUESTION_SETS_COLLECTION,
+    setId,
+    'questions',
+    questionId
+  );
+
+  const payload: UpdateQuestionInput = {};
+  if (updates.content !== undefined) {
+    payload.content = updates.content.trim();
+  }
+  if (updates.options !== undefined) {
+    payload.options = updates.options.map((opt) => ({
+      label: opt.label,
+      text: opt.text.trim(),
+    }));
+  }
+  if (updates.correctAnswer !== undefined) {
+    payload.correctAnswer = updates.correctAnswer;
+  }
+  if (updates.explanation !== undefined) {
+    payload.explanation = updates.explanation.trim();
+  }
+
+  await updateDoc(questionRef, payload);
+  await updateDoc(doc(db, QUESTION_SETS_COLLECTION, setId), {
+    updatedAt: serverTimestamp(),
+  });
+};
+
+export const deleteQuestionFromSet = async (
+  setId: string,
+  questionId: string,
+  newTotalQuestions: number
+): Promise<void> => {
+  await deleteDoc(
+    doc(db, QUESTION_SETS_COLLECTION, setId, 'questions', questionId)
+  );
+  await updateDoc(doc(db, QUESTION_SETS_COLLECTION, setId), {
+    totalQuestions: Math.max(0, newTotalQuestions),
+    updatedAt: serverTimestamp(),
+  });
+};
+
+export const addQuestionsToSet = async (
+  setId: string,
+  questions: Omit<Question, 'id' | 'createdAt'>[],
+  startOrder: number
+): Promise<Question[]> => {
+  const created: Question[] = [];
+
+  for (let start = 0; start < questions.length; start += BATCH_LIMIT) {
+    const chunk = questions.slice(start, start + BATCH_LIMIT);
+    const batch = writeBatch(db);
+
+    chunk.forEach((q, idx) => {
+      const qRef = doc(
+        collection(db, QUESTION_SETS_COLLECTION, setId, 'questions')
+      );
+      const order = startOrder + start + idx;
+      batch.set(qRef, {
+        content: q.content.trim(),
+        options: q.options.map((o) => ({ label: o.label, text: o.text.trim() })),
+        correctAnswer: q.correctAnswer,
+        explanation: q.explanation?.trim() ?? '',
+        category: q.category ?? '',
+        order,
+        createdAt: serverTimestamp(),
+      });
+      created.push({
+        id: qRef.id,
+        content: q.content.trim(),
+        options: q.options.map((o) => ({ label: o.label, text: o.text.trim() })),
+        correctAnswer: q.correctAnswer,
+        explanation: q.explanation?.trim() || undefined,
+        category: q.category || undefined,
+        order,
+      });
+    });
+
+    await batch.commit();
+  }
+
+  await updateDoc(doc(db, QUESTION_SETS_COLLECTION, setId), {
+    totalQuestions: startOrder + questions.length,
+    updatedAt: serverTimestamp(),
+  });
+
+  return created;
+};
+
+export const updateQuestionSetMeta = async (
+  setId: string,
+  updates: { name: string; description?: string }
+): Promise<void> => {
+  await updateDoc(doc(db, QUESTION_SETS_COLLECTION, setId), {
+    name: updates.name.trim(),
+    description: updates.description?.trim() ?? '',
+    updatedAt: serverTimestamp(),
+  });
 };
