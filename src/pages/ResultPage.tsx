@@ -1,20 +1,30 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
+import {
+  BookOpenCheck,
+  CheckCircle2,
+  RotateCcw,
+  XCircle,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
-import { getQuestionsBySetId } from '@/services/questionService';
+import {
+  getQuestionSetById,
+  getQuestionsBySetId,
+} from '@/services/questionService';
 import { getQuizSessionById } from '@/services/quizService';
+import { useAuthStore } from '@/store/authStore';
 import { DEFAULT_TIME_PER_QUESTION, useQuizStore } from '@/store/quizStore';
-import type { Question, QuizSession } from '@/types';
+import type { Question, QuizMode, QuizSession } from '@/types';
 
 type FilterMode = 'all' | 'wrong';
 
 export function ResultPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
   const startQuiz = useQuizStore((s) => s.startQuiz);
 
   const [session, setSession] = useState<QuizSession | null>(null);
@@ -30,7 +40,11 @@ export function ResultPage() {
       const data = await getQuizSessionById(sessionId);
       setSession(data);
       if (data) {
-        const questions = await getQuestionsBySetId(data.setId);
+        const setInfo = await getQuestionSetById(data.setId);
+        const questions = await getQuestionsBySetId(
+          data.setId,
+          setInfo?.updatedAt?.toMillis()
+        );
         const map: Record<string, Question> = {};
         questions.forEach((q) => {
           map[q.id] = q;
@@ -63,15 +77,21 @@ export function ResultPage() {
     .map((a) => questionMap[a.questionId])
     .filter((q): q is Question => Boolean(q));
 
-  const handleRetryWrong = () => {
+  const handleRetryWrong = (retryMode: QuizMode) => {
     if (wrongQuestions.length === 0) return;
-    startQuiz(`${session.setName} (Ôn câu sai)`, wrongQuestions, {
-      setId: session.setId,
-      totalQuestions: wrongQuestions.length,
-      timePerQuestion: DEFAULT_TIME_PER_QUESTION,
-      shuffleQuestions: true,
-      shuffleOptions: true,
-    });
+    startQuiz(
+      `${session.setName} (Ôn câu sai)`,
+      wrongQuestions,
+      {
+        setId: session.setId,
+        mode: retryMode,
+        totalQuestions: wrongQuestions.length,
+        timePerQuestion: retryMode === 'practice' ? 0 : DEFAULT_TIME_PER_QUESTION,
+        shuffleQuestions: true,
+        shuffleOptions: true,
+      },
+      user?.uid
+    );
     navigate(`/quiz/${session.setId}`);
   };
 
@@ -91,15 +111,24 @@ export function ResultPage() {
           Đạt {session.percentage}% • Thời gian: {session.duration}s
         </p>
 
-        <div className="mt-5 flex flex-wrap justify-center gap-3">
+        <div className="mt-5 flex flex-wrap justify-center gap-2.5">
           <Link to={`/sets/${session.setId}`}>
-            <Button variant="outline">Làm lại bộ đề</Button>
+            <Button variant="outline">Cấu hình làm lại</Button>
           </Link>
           {wrongQuestions.length > 0 && (
-            <Button onClick={handleRetryWrong}>
-              <RotateCcw className="h-4 w-4" />
-              Ôn lại {wrongQuestions.length} câu sai
-            </Button>
+            <>
+              <Button onClick={() => handleRetryWrong('practice')}>
+                <BookOpenCheck className="h-4 w-4" />
+                Làm lại {wrongQuestions.length} câu sai (Luyện tập)
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => handleRetryWrong('exam')}
+              >
+                <RotateCcw className="h-4 w-4" />
+                Thi lại {wrongQuestions.length} câu sai (30s)
+              </Button>
+            </>
           )}
         </div>
       </Card>

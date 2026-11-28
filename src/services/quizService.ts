@@ -4,6 +4,7 @@ import {
   getDoc,
   getDocs,
   doc,
+  limit,
   orderBy,
   query,
   serverTimestamp,
@@ -37,12 +38,45 @@ export const saveQuizSession = async (
 };
 
 export const getQuizSessionsByUser = async (
-  userId: string
+  userId: string,
+  maxLimit = 50
 ): Promise<QuizSession[]> => {
   const q = query(
     collection(db, QUIZ_SESSIONS_COLLECTION),
     where('userId', '==', userId),
-    orderBy('completedAt', 'desc')
+    orderBy('completedAt', 'desc'),
+    limit(maxLimit)
+  );
+
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map((docSnap) => {
+    const data = docSnap.data();
+    return {
+      id: docSnap.id,
+      userId: String(data.userId ?? ''),
+      setId: String(data.setId ?? ''),
+      setName: String(data.setName ?? ''),
+      score: Number(data.score ?? 0),
+      totalQuestions: Number(data.totalQuestions ?? 0),
+      percentage: Number(data.percentage ?? 0),
+      duration: Number(data.duration ?? 0),
+      answers: Array.isArray(data.answers) ? (data.answers as QuizAnswer[]) : [],
+      completedAt: data.completedAt as Timestamp,
+    };
+  });
+};
+
+export const getQuizSessionsBySet = async (
+  userId: string,
+  setId: string,
+  maxLimit = 30
+): Promise<QuizSession[]> => {
+  const q = query(
+    collection(db, QUIZ_SESSIONS_COLLECTION),
+    where('userId', '==', userId),
+    where('setId', '==', setId),
+    orderBy('completedAt', 'desc'),
+    limit(maxLimit)
   );
 
   const snapshot = await getDocs(q);

@@ -63,12 +63,17 @@ export interface QuizSession {
 
 // ── Quiz Config (cấu hình trước khi làm bài) ─────────────────
 
+export type QuizMode = 'exam' | 'practice';
+
 export interface QuizConfig {
   setId: string;
+  mode?: QuizMode;           // 'exam' (thi thử có đếm giờ) | 'practice' (luyện tập xem đáp án ngay)
   totalQuestions: number;    // số câu muốn thi
-  timePerQuestion: number;   // giây/câu (default: 30)
+  timePerQuestion: number;   // giây/câu (default: 30, 0 = không giới hạn)
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
+  rangeStart?: number;       // câu bắt đầu (1-based, mặc định 1)
+  rangeEnd?: number;         // câu kết thúc (1-based, mặc định hết bộ đề)
   category?: string;         // lọc theo chương/mục
 }
 

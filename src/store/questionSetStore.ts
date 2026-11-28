@@ -19,7 +19,10 @@ interface QuestionSetState {
   loading: boolean;
   error: string | null;
   fetchSets: (ownerId?: string) => Promise<void>;
-  fetchQuestions: (setId: string) => Promise<Question[]>;
+  fetchQuestions: (
+    setId: string,
+    expectedUpdatedAtMs?: number
+  ) => Promise<Question[]>;
   addSet: (input: CreateQuestionSetInput) => Promise<string>;
   removeSet: (setId: string) => Promise<void>;
   updateQuestion: (
@@ -57,10 +60,10 @@ export const useQuestionSetStore = create<QuestionSetState>((set, get) => ({
     }
   },
 
-  fetchQuestions: async (setId) => {
+  fetchQuestions: async (setId, expectedUpdatedAtMs) => {
     set({ loading: true, error: null });
     try {
-      const questions = await getQuestionsBySetId(setId);
+      const questions = await getQuestionsBySetId(setId, expectedUpdatedAtMs);
       set({ currentQuestions: questions, loading: false });
       return questions;
     } catch (err) {

@@ -17,6 +17,86 @@ import type { Question, QuestionSet } from '@/types';
 
 const QUESTION_SETS_COLLECTION = 'questionSets';
 const BATCH_LIMIT = 450;
+const QUESTION_CACHE_PREFIX = '30s_quiz_qcache_v1_';
+const MAX_CACHED_SETS = 8;
+
+interface CachedQuestionList {
+  updatedAtMs: number;
+  cachedAt: number;
+  questions: Omit<Question, 'createdAt'>[];
+}
+
+const getCachedQuestions = (
+  setId: string,
+  expectedUpdatedAtMs?: number
+): Question[] | null => {
+  if (!expectedUpdatedAtMs) return null;
+  try {
+    const raw = localStorage.getItem(`${QUESTION_CACHE_PREFIX}${setId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedQuestionList;
+    if (
+      parsed.updatedAtMs === expectedUpdatedAtMs &&
+      Array.isArray(parsed.questions)
+    ) {
+      return parsed.questions;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+const saveCachedQuestions = (
+  setId: string,
+  updatedAtMs: number | undefined,
+  questions: Question[]
+): void => {
+  if (!updatedAtMs) return;
+  try {
+    // Giữ số lượng cache hợp lý trong localStorage
+    const cacheKeys: { key: string; cachedAt: number }[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(QUESTION_CACHE_PREFIX)) {
+        try {
+          const item = JSON.parse(
+            localStorage.getItem(k) ?? '{}'
+          ) as Partial<CachedQuestionList>;
+          cacheKeys.push({ key: k, cachedAt: item.cachedAt ?? 0 });
+        } catch {
+          cacheKeys.push({ key: k, cachedAt: 0 });
+        }
+      }
+    }
+    if (cacheKeys.length >= MAX_CACHED_SETS) {
+      cacheKeys.sort((a, b) => a.cachedAt - b.cachedAt);
+      cacheKeys
+        .slice(0, cacheKeys.length - MAX_CACHED_SETS + 1)
+        .forEach((entry) => localStorage.removeItem(entry.key));
+    }
+
+    const payload: CachedQuestionList = {
+      updatedAtMs,
+      cachedAt: Date.now(),
+      questions: questions.map(({ createdAt: _ignored, ...rest }) => rest),
+    };
+    localStorage.setItem(
+      `${QUESTION_CACHE_PREFIX}${setId}`,
+      JSON.stringify(payload)
+    );
+  } catch {
+    // Bỏ qua nếu trình duyệt đầy localStorage
+  }
+};
+
+export const invalidateQuestionsCache = (setId: string): void => {
+  try {
+    localStorage.removeItem(`${QUESTION_CACHE_PREFIX}${setId}`);
+  } catch {
+    // ignore
+  }
+};
 
 export interface CreateQuestionSetInput {
   name: string;
@@ -104,14 +184,22 @@ export const getQuestionSetById = async (
   };
 };
 
-export const getQuestionsBySetId = async (setId: string): Promise<Question[]> => {
+export const getQuestionsBySetId = async (
+  setId: string,
+  expectedUpdatedAtMs?: number
+): Promise<Question[]> => {
+  const cached = getCachedQuestions(setId, expectedUpdatedAtMs);
+  if (cached) {
+    return cached;
+  }
+
   const q = query(
     collection(db, QUESTION_SETS_COLLECTION, setId, 'questions'),
     orderBy('order', 'asc')
   );
   const snapshot = await getDocs(q);
 
-  return snapshot.docs.map((docSnap) => {
+  const questions = snapshot.docs.map((docSnap) => {
     const data = docSnap.data();
     return {
       id: docSnap.id,
@@ -124,9 +212,13 @@ export const getQuestionsBySetId = async (setId: string): Promise<Question[]> =>
       createdAt: data.createdAt as Timestamp | undefined,
     };
   });
+
+  saveCachedQuestions(setId, expectedUpdatedAtMs, questions);
+  return questions;
 };
 
 export const deleteQuestionSet = async (setId: string): Promise<void> => {
+  invalidateQuestionsCache(setId);
   const questionsSnap = await getDocs(
     collection(db, QUESTION_SETS_COLLECTION, setId, 'questions')
   );
@@ -179,6 +271,7 @@ export const updateQuestionInSet = async (
   await updateDoc(doc(db, QUESTION_SETS_COLLECTION, setId), {
     updatedAt: serverTimestamp(),
   });
+  invalidateQuestionsCache(setId);
 };
 
 export const deleteQuestionFromSet = async (
@@ -193,6 +286,7 @@ export const deleteQuestionFromSet = async (
     totalQuestions: Math.max(0, newTotalQuestions),
     updatedAt: serverTimestamp(),
   });
+  invalidateQuestionsCache(setId);
 };
 
 export const addQuestionsToSet = async (
@@ -238,6 +332,7 @@ export const addQuestionsToSet = async (
     totalQuestions: startOrder + questions.length,
     updatedAt: serverTimestamp(),
   });
+  invalidateQuestionsCache(setId);
 
   return created;
 };

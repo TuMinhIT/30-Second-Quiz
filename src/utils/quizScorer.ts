@@ -1,4 +1,10 @@
-import type { QuizAnswer, QuizStats, QuizSession } from '@/types';
+import type { Question, QuizAnswer, QuizSession, QuizStats } from '@/types';
+
+export interface TopWrongQuestion {
+  question: Question;
+  wrongCount: number;
+  attemptCount: number;
+}
 
 export interface ScoreSummary {
   score: number;
@@ -94,4 +100,46 @@ export const aggregateQuizStats = (sessions: readonly QuizSession[]): QuizStats 
         ? Math.round((correctAnswers / totalQuestionsAnswered) * 100)
         : 0,
   };
+};
+
+/**
+ * Thống kê danh sách các câu hay làm sai nhất qua nhiều phiên của 1 bộ đề.
+ */
+export const aggregateWrongQuestions = (
+  sessions: readonly QuizSession[],
+  questionMap: Readonly<Record<string, Question>>,
+  maxItems = 20
+): TopWrongQuestion[] => {
+  const statsMap = new Map<string, { wrong: number; attempt: number }>();
+
+  for (const session of sessions) {
+    for (const ans of session.answers) {
+      if (!questionMap[ans.questionId]) continue;
+      const entry = statsMap.get(ans.questionId) ?? { wrong: 0, attempt: 0 };
+      entry.attempt += 1;
+      if (!ans.correct) {
+        entry.wrong += 1;
+      }
+      statsMap.set(ans.questionId, entry);
+    }
+  }
+
+  const results: TopWrongQuestion[] = [];
+  for (const [questionId, count] of statsMap.entries()) {
+    if (count.wrong <= 0) continue;
+    const question = questionMap[questionId];
+    if (!question) continue;
+    results.push({
+      question,
+      wrongCount: count.wrong,
+      attemptCount: count.attempt,
+    });
+  }
+
+  results.sort((a, b) => {
+    if (b.wrongCount !== a.wrongCount) return b.wrongCount - a.wrongCount;
+    return b.wrongCount / b.attemptCount - a.wrongCount / a.attemptCount;
+  });
+
+  return results.slice(0, maxItems);
 };

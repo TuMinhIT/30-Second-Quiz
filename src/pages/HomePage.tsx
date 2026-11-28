@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { BookOpen, Pencil, Play, Search, Trash2, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -8,20 +8,43 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Spinner } from '@/components/ui/Spinner';
 import { useAuthStore } from '@/store/authStore';
 import { useQuestionSetStore } from '@/store/questionSetStore';
+import {
+  clearSavedQuizDraft,
+  getSavedQuizDraft,
+  useQuizStore,
+  type SavedQuizDraft,
+} from '@/store/quizStore';
 
 export function HomePage() {
+  const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const { sets, loading, error, fetchSets, removeSet } = useQuestionSetStore();
+  const restoreDraft = useQuizStore((s) => s.restoreDraft);
+
   const [keyword, setKeyword] = useState('');
+  const [savedDraft, setSavedDraft] = useState<SavedQuizDraft | null>(null);
 
   useEffect(() => {
     if (!user?.uid) return;
     void fetchSets(user.uid);
+    setSavedDraft(getSavedQuizDraft(user.uid));
   }, [user?.uid, fetchSets]);
 
   const filteredSets = sets.filter((item) =>
     item.name.toLowerCase().includes(keyword.trim().toLowerCase())
   );
+
+  const handleResumeDraft = () => {
+    if (!savedDraft) return;
+    restoreDraft(savedDraft);
+    navigate(`/quiz/${savedDraft.setId}`);
+  };
+
+  const handleDiscardDraft = () => {
+    if (!user?.uid) return;
+    clearSavedQuizDraft(user.uid);
+    setSavedDraft(null);
+  };
 
   return (
     <div className="space-y-6">
@@ -42,6 +65,31 @@ export function HomePage() {
           </Button>
         </Link>
       </div>
+
+      {savedDraft && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-amber-300 bg-amber-50/70 p-4">
+          <div>
+            <p className="text-sm font-bold text-amber-900">
+              Bạn có bài làm đang dở: {savedDraft.setName}
+            </p>
+            <p className="text-xs text-amber-800">
+              Đã hoàn thành {savedDraft.answers.length}/
+              {savedDraft.questions.length} câu (chế độ{' '}
+              {savedDraft.mode === 'practice' ? 'Luyện tập' : 'Thi thử'})
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" onClick={handleResumeDraft}>
+              <Play className="h-3.5 w-3.5" />
+              Tiếp tục làm bài
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleDiscardDraft}>
+              <Trash2 className="h-3.5 w-3.5" />
+              Bỏ nháp
+            </Button>
+          </div>
+        </Card>
+      )}
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -76,7 +124,10 @@ export function HomePage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {filteredSets.map((setItem) => (
-            <Card key={setItem.id} className="flex flex-col justify-between gap-4">
+            <Card
+              key={setItem.id}
+              className="flex flex-col justify-between gap-4"
+            >
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="text-base font-bold text-slate-900">
