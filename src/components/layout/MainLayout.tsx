@@ -1,5 +1,14 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { BarChart3, History, Home, LogOut, Upload, User } from 'lucide-react';
+import {
+  BarChart3,
+  History,
+  Home,
+  LogOut,
+  Shield,
+  Upload,
+  User,
+} from 'lucide-react';
+import { isAdminUser } from '@/services/authService';
 import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/Button';
 
@@ -48,6 +57,12 @@ export function MainLayout() {
                 <BarChart3 className="h-4 w-4" />
                 <span className="hidden md:inline">Thống kê</span>
               </NavLink>
+              {isAdminUser(user) && (
+                <NavLink to="/admin" className={navLinkClass}>
+                  <Shield className="h-4 w-4" />
+                  <span className="hidden md:inline">Admin</span>
+                </NavLink>
+              )}
             </nav>
           )}
 
@@ -60,6 +75,8 @@ export function MainLayout() {
                     alt={user.displayName ?? 'User'}
                     className="h-6 w-6 rounded-full border border-slate-200 sm:h-7 sm:w-7"
                   />
+                ) : isAdminUser(user) ? (
+                  <Shield className="h-4 w-4 text-primary-600" />
                 ) : (
                   <User className="h-4 w-4 text-slate-500" />
                 )}

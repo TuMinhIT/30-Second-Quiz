@@ -30,9 +30,8 @@ service cloud.firestore {
 
     // ── Quiz Sessions ─────────────────────────────────────────
     match /quizSessions/{sessionId} {
-      allow read, create: if true;
-      // Không cho phép update/delete — lịch sử là immutable
-      allow update, delete: if false;
+      allow read, create, delete: if true;
+      allow update: if false;
     }
   }
 }

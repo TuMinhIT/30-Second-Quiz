@@ -1,7 +1,9 @@
 import { createBrowserRouter } from 'react-router-dom';
+import { AdminRoute } from '@/components/layout/AdminRoute';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute';
+import { AdminPage } from '@/pages/AdminPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { HistoryPage } from '@/pages/HistoryPage';
 import { HomePage } from '@/pages/HomePage';
@@ -58,6 +60,19 @@ export const router = createBrowserRouter([
           {
             path: 'dashboard',
             element: <DashboardPage />,
+          },
+          {
+            element: <AdminRoute />,
+            children: [
+              {
+                path: 'admin',
+                element: (
+                  <ErrorBoundary fallbackTitle="Lỗi khi tải trang Admin">
+                    <AdminPage />
+                  </ErrorBoundary>
+                ),
+              },
+            ],
           },
         ],
       },

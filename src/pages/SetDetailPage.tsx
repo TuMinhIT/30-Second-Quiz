@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { getQuestionSetById } from '@/services/questionService';
+import { isAdminUser } from '@/services/authService';
 import { useAuthStore } from '@/store/authStore';
 import { useQuestionSetStore } from '@/store/questionSetStore';
 import { useQuizStore } from '@/store/quizStore';
@@ -80,7 +81,9 @@ export function SetDetailPage() {
     return <Spinner label="Đang tải thông tin bộ câu hỏi..." />;
   }
 
-  const canEdit = Boolean(user && user.uid === questionSet.ownerId);
+  const canEdit = Boolean(
+    user && (user.uid === questionSet.ownerId || isAdminUser(user))
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">

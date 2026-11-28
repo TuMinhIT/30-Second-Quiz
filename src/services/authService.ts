@@ -13,6 +13,18 @@ import type { UserProfile } from '@/types';
 const googleProvider = new GoogleAuthProvider();
 const LOCAL_USER_STORAGE_KEY = '30s_quiz_username_profile_v1';
 
+export const ADMIN_EMAIL = 'vominhtu1212004@gmail.com';
+const ADMIN_PASSWORD = '134679';
+const ADMIN_UID = 'admin_vominhtu1212004';
+
+export const isAdminUser = (user: UserProfile | null): boolean => {
+  if (!user) return false;
+  return (
+    user.role === 'admin' ||
+    user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+  );
+};
+
 export const normalizeUsernameToUid = (rawName: string): string => {
   const slug = rawName
     .trim()
@@ -37,6 +49,11 @@ export const getStoredUsernameProfile = (): UserProfile | null => {
         displayName: parsed.displayName ?? parsed.uid,
         email: parsed.email ?? null,
         photoURL: parsed.photoURL ?? null,
+        role:
+          parsed.role === 'admin' ||
+          parsed.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+            ? 'admin'
+            : 'user',
       };
     }
     return null;
@@ -55,6 +72,7 @@ const persistUserProfileToFirestore = async (
         displayName: profile.displayName ?? '',
         email: profile.email ?? '',
         photoURL: profile.photoURL ?? '',
+        role: isAdminUser(profile) ? 'admin' : 'user',
         updatedAt: serverTimestamp(),
       },
       { merge: true }
@@ -69,7 +87,39 @@ export const mapFirebaseUser = (user: User): UserProfile => ({
   displayName: user.displayName,
   email: user.email,
   photoURL: user.photoURL,
+  role:
+    user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() ? 'admin' : 'user',
 });
+
+export const signInAsAdmin = async (
+  email: string,
+  password: string
+): Promise<UserProfile> => {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (
+    normalizedEmail !== ADMIN_EMAIL.toLowerCase() ||
+    password !== ADMIN_PASSWORD
+  ) {
+    throw new Error('Email hoặc mật khẩu Admin không chính xác.');
+  }
+
+  const profile: UserProfile = {
+    uid: ADMIN_UID,
+    displayName: 'Admin',
+    email: ADMIN_EMAIL,
+    photoURL: null,
+    role: 'admin',
+  };
+
+  try {
+    localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn localStorage
+  }
+
+  void persistUserProfileToFirestore(profile);
+  return profile;
+};
 
 export const signInWithUsername = async (
   rawName: string
