@@ -54,7 +54,10 @@ export function ResultPage() {
       setLoading(false);
     };
 
-    void load();
+    load().catch((err: unknown) => {
+      console.error('Failed to load quiz result:', err);
+      setLoading(false);
+    });
   }, [sessionId]);
 
   if (loading) {

@@ -10,9 +10,9 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
-import { normalizeUsernameToUid } from '@/services/authService';
 import { db } from '@/services/firebase';
 import { deleteQuestionSet } from '@/services/questionService';
 import type { QuizAnswer, QuizSession, UserProfile } from '@/types';
@@ -20,6 +20,7 @@ import type { QuizAnswer, QuizSession, UserProfile } from '@/types';
 const USERS_COLLECTION = 'users';
 const QUESTION_SETS_COLLECTION = 'questionSets';
 const QUIZ_SESSIONS_COLLECTION = 'quizSessions';
+const BATCH_LIMIT = 450;
 
 export const getAllUsers = async (): Promise<UserProfile[]> => {
   const snapshot = await getDocs(collection(db, USERS_COLLECTION));
@@ -43,34 +44,43 @@ export const getAllUsers = async (): Promise<UserProfile[]> => {
   });
 };
 
-export const createUserByName = async (
-  rawName: string
-): Promise<UserProfile> => {
-  const displayName = rawName.trim().replace(/\s+/g, ' ');
-  const uid = normalizeUsernameToUid(displayName);
-  if (displayName.length < 2 || uid.length < 'user_'.length + 2) {
-    throw new Error('Tên người dùng cần ít nhất 2 ký tự chữ hoặc số.');
+/**
+ * Chuyển toàn bộ bộ đề và lịch sử làm bài sang tài khoản khác.
+ * Chạy lại an toàn nếu bị gián đoạn: mỗi lần chỉ lấy những bản ghi còn thuộc UID cũ.
+ */
+export const transferUserData = async (
+  fromUid: string,
+  toUid: string
+): Promise<{ sets: number; sessions: number }> => {
+  const [setsSnap, sessionsSnap] = await Promise.all([
+    getDocs(
+      query(
+        collection(db, QUESTION_SETS_COLLECTION),
+        where('ownerId', '==', fromUid)
+      )
+    ),
+    getDocs(
+      query(
+        collection(db, QUIZ_SESSIONS_COLLECTION),
+        where('userId', '==', fromUid)
+      )
+    ),
+  ]);
+
+  const updates = [
+    ...setsSnap.docs.map((d) => ({ ref: d.ref, data: { ownerId: toUid } })),
+    ...sessionsSnap.docs.map((d) => ({ ref: d.ref, data: { userId: toUid } })),
+  ];
+
+  for (let start = 0; start < updates.length; start += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    updates
+      .slice(start, start + BATCH_LIMIT)
+      .forEach(({ ref, data }) => batch.update(ref, data));
+    await batch.commit();
   }
 
-  await setDoc(
-    doc(db, USERS_COLLECTION, uid),
-    {
-      displayName,
-      email: '',
-      photoURL: '',
-      role: 'user',
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true }
-  );
-
-  return {
-    uid,
-    displayName,
-    email: null,
-    photoURL: null,
-    role: 'user',
-  };
+  return { sets: setsSnap.size, sessions: sessionsSnap.size };
 };
 
 export const updateUserProfileByAdmin = async (

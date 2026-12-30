@@ -110,9 +110,11 @@ cp .env.example .env.local
 ### 3. Cấu Hình Firebase
 
 1. Tạo project tại [console.firebase.google.com](https://console.firebase.google.com)
-2. Bật **Firestore Database** (chọn mode `test` ban đầu)
-3. Bật **Authentication** → Google provider
+2. Bật **Firestore Database** (chọn mode `production`)
+3. Bật **Authentication** → provider **Google** và **Email/Password** (dùng cho đăng nhập bằng tên + mật khẩu)
 4. Copy config vào `.env.local`
+5. Đặt email admin ở **cả hai** nơi: `isAdmin()` trong `firestore.rules` và `ADMIN_EMAIL` trong `src/services/authService.ts`. Admin đăng nhập bằng Google
+6. Deploy rules: `npx firebase-tools deploy --only firestore:rules` (CI chỉ deploy hosting, không deploy rules)
 
 ### 4. Chạy Dev Server
 

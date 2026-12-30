@@ -1,8 +1,12 @@
+import { FirebaseError } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type Unsubscribe,
   type User,
 } from 'firebase/auth';
@@ -11,23 +15,58 @@ import { auth, db } from '@/services/firebase';
 import type { UserProfile } from '@/types';
 
 const googleProvider = new GoogleAuthProvider();
-const LOCAL_USER_STORAGE_KEY = '30s_quiz_username_profile_v1';
 
-export const ADMIN_EMAIL = 'vominhtu1212004@gmail.com';
-const ADMIN_PASSWORD = '134679';
-const ADMIN_UID = 'admin_vominhtu1212004';
+// Bản cũ lưu hồ sơ (kể cả quyền admin) ở đây; nay chỉ còn dùng để dọn dẹp.
+const LEGACY_USER_STORAGE_KEY = '30s_quiz_username_profile_v1';
 
-export const isAdminUser = (user: UserProfile | null): boolean => {
-  if (!user) return false;
-  return (
-    user.role === 'admin' ||
-    user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
-  );
+// Firebase Auth cần email, nên tên người dùng được ánh xạ sang tên miền dành riêng
+// (RFC 2606) không ai sở hữu.
+const USERNAME_EMAIL_DOMAIN = '@users.example.com';
+
+// Phải khớp với isAdmin() trong firestore.rules — rules mới là nơi thực sự chặn quyền.
+const ADMIN_EMAIL = 'vominhtu1212004@gmail.com';
+
+const MIN_USERNAME_LENGTH = 2;
+const MAX_USERNAME_LENGTH = 60;
+export const MIN_PASSWORD_LENGTH = 8;
+
+const AUTH_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  'auth/invalid-credential': 'Tên người dùng hoặc mật khẩu không đúng.',
+  'auth/user-not-found': 'Tên người dùng hoặc mật khẩu không đúng.',
+  'auth/wrong-password': 'Tên người dùng hoặc mật khẩu không đúng.',
+  'auth/email-already-in-use':
+    'Tên này đã có người dùng. Hãy chọn tên khác hoặc đăng nhập.',
+  'auth/weak-password': 'Mật khẩu quá yếu, hãy chọn mật khẩu dài hơn.',
+  'auth/too-many-requests':
+    'Bạn đã thử quá nhiều lần. Hãy đợi vài phút rồi thử lại.',
+  'auth/network-request-failed':
+    'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.',
+  'auth/operation-not-allowed':
+    'Kiểu đăng nhập này chưa được bật trong Firebase Console.',
+  'auth/popup-closed-by-user': 'Bạn đã đóng cửa sổ đăng nhập Google.',
+  'auth/popup-blocked':
+    'Trình duyệt đã chặn cửa sổ đăng nhập Google. Hãy cho phép popup rồi thử lại.',
 };
 
-export const normalizeUsernameToUid = (rawName: string): string => {
-  const slug = rawName
-    .trim()
+export const getAuthErrorMessage = (err: unknown, fallback: string): string => {
+  if (err instanceof FirebaseError) {
+    return AUTH_ERROR_MESSAGES[err.code] ?? fallback;
+  }
+  return err instanceof Error ? err.message : fallback;
+};
+
+export const isAdminUser = (user: UserProfile | null): boolean =>
+  user?.role === 'admin';
+
+/** Tài khoản tạo trước khi chuyển sang Firebase Auth (UID suy ra từ tên). */
+export const isLegacyUid = (uid: string): boolean =>
+  uid === 'guest' || uid.startsWith('user_') || uid.startsWith('admin_');
+
+const normalizeDisplayName = (rawName: string): string =>
+  rawName.trim().replace(/\s+/g, ' ');
+
+const usernameToEmail = (displayName: string): string => {
+  const slug = displayName
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -35,31 +74,12 @@ export const normalizeUsernameToUid = (rawName: string): string => {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 
-  return slug ? `user_${slug}` : '';
-};
-
-export const getStoredUsernameProfile = (): UserProfile | null => {
-  try {
-    const raw = localStorage.getItem(LOCAL_USER_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<UserProfile>;
-    if (typeof parsed.uid === 'string' && parsed.uid.length > 0) {
-      return {
-        uid: parsed.uid,
-        displayName: parsed.displayName ?? parsed.uid,
-        email: parsed.email ?? null,
-        photoURL: parsed.photoURL ?? null,
-        role:
-          parsed.role === 'admin' ||
-          parsed.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
-            ? 'admin'
-            : 'user',
-      };
-    }
-    return null;
-  } catch {
-    return null;
+  if (slug.length < MIN_USERNAME_LENGTH || slug.length > MAX_USERNAME_LENGTH) {
+    throw new Error(
+      `Tên người dùng cần từ ${MIN_USERNAME_LENGTH} đến ${MAX_USERNAME_LENGTH} ký tự chữ hoặc số.`
+    );
   }
+  return `${slug}${USERNAME_EMAIL_DOMAIN}`;
 };
 
 const persistUserProfileToFirestore = async (
@@ -82,110 +102,67 @@ const persistUserProfileToFirestore = async (
   }
 };
 
-export const mapFirebaseUser = (user: User): UserProfile => ({
+const mapFirebaseUser = (user: User): UserProfile => ({
   uid: user.uid,
   displayName: user.displayName,
-  email: user.email,
+  email: user.email?.endsWith(USERNAME_EMAIL_DOMAIN) ? null : user.email,
   photoURL: user.photoURL,
   role:
-    user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() ? 'admin' : 'user',
+    user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL
+      ? 'admin'
+      : 'user',
 });
 
-export const signInAsAdmin = async (
-  email: string,
+export const signUpWithUsername = async (
+  rawName: string,
   password: string
 ): Promise<UserProfile> => {
-  const normalizedEmail = email.trim().toLowerCase();
-  if (
-    normalizedEmail !== ADMIN_EMAIL.toLowerCase() ||
-    password !== ADMIN_PASSWORD
-  ) {
-    throw new Error('Email hoặc mật khẩu Admin không chính xác.');
+  const displayName = normalizeDisplayName(rawName);
+  const email = usernameToEmail(displayName);
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`Mật khẩu cần ít nhất ${MIN_PASSWORD_LENGTH} ký tự.`);
   }
 
-  const profile: UserProfile = {
-    uid: ADMIN_UID,
-    displayName: 'Admin',
-    email: ADMIN_EMAIL,
-    photoURL: null,
-    role: 'admin',
-  };
+  const { user } = await createUserWithEmailAndPassword(auth, email, password);
+  await updateProfile(user, { displayName });
 
-  try {
-    localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(profile));
-  } catch {
-    // Bỏ qua nếu trình duyệt chặn localStorage
-  }
-
+  const profile: UserProfile = { ...mapFirebaseUser(user), displayName };
   void persistUserProfileToFirestore(profile);
   return profile;
 };
 
 export const signInWithUsername = async (
-  rawName: string
+  rawName: string,
+  password: string
 ): Promise<UserProfile> => {
-  const displayName = rawName.trim().replace(/\s+/g, ' ');
-  const uid = normalizeUsernameToUid(displayName);
-
-  if (displayName.length < 2 || uid.length < 'user_'.length + 2) {
-    throw new Error('Tên người dùng cần ít nhất 2 ký tự chữ hoặc số.');
-  }
-
-  const profile: UserProfile = {
-    uid,
-    displayName,
-    email: null,
-    photoURL: null,
-  };
-
-  try {
-    localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(profile));
-  } catch {
-    // Bỏ qua nếu trình duyệt chặn localStorage
-  }
-
+  const email = usernameToEmail(normalizeDisplayName(rawName));
+  const { user } = await signInWithEmailAndPassword(auth, email, password);
+  const profile = mapFirebaseUser(user);
   void persistUserProfileToFirestore(profile);
   return profile;
 };
 
 export const signInWithGoogle = async (): Promise<UserProfile> => {
-  const result = await signInWithPopup(auth, googleProvider);
-  const profile = mapFirebaseUser(result.user);
-
-  try {
-    localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
-
-  await persistUserProfileToFirestore(profile);
+  const { user } = await signInWithPopup(auth, googleProvider);
+  const profile = mapFirebaseUser(user);
+  void persistUserProfileToFirestore(profile);
   return profile;
 };
 
 export const signOutUser = async (): Promise<void> => {
-  try {
-    localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
-  if (auth.currentUser) {
-    await signOut(auth);
-  }
+  await signOut(auth);
 };
 
 export const subscribeToAuthChanges = (
   callback: (user: UserProfile | null) => void
 ): Unsubscribe => {
-  const stored = getStoredUsernameProfile();
-  if (stored) {
-    callback(stored);
+  try {
+    localStorage.removeItem(LEGACY_USER_STORAGE_KEY);
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn localStorage
   }
 
   return onAuthStateChanged(auth, (firebaseUser) => {
-    if (firebaseUser) {
-      callback(mapFirebaseUser(firebaseUser));
-      return;
-    }
-    callback(getStoredUsernameProfile());
+    callback(firebaseUser ? mapFirebaseUser(firebaseUser) : null);
   });
 };

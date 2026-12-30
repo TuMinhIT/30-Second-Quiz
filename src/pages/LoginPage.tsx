@@ -1,29 +1,36 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Clock, FileText, Lock, Mail, Shield, Sparkles, User } from 'lucide-react';
+import { Clock, FileText, Lock, Sparkles, User } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { isAdminUser, MIN_PASSWORD_LENGTH } from '@/services/authService';
 import { isFirebaseConfigured } from '@/services/firebase';
 import { useAuthStore } from '@/store/authStore';
 
-type LoginMode = 'user' | 'admin';
+type LoginMode = 'login' | 'register';
+
+const LOGIN_TABS: readonly { mode: LoginMode; label: string }[] = [
+  { mode: 'login', label: 'Đăng nhập' },
+  { mode: 'register', label: 'Tạo tài khoản' },
+];
 
 export function LoginPage() {
   const user = useAuthStore((s) => s.user);
   const loading = useAuthStore((s) => s.loading);
   const error = useAuthStore((s) => s.error);
   const loginWithUsername = useAuthStore((s) => s.loginWithUsername);
-  const loginAsAdmin = useAuthStore((s) => s.loginAsAdmin);
+  const registerWithUsername = useAuthStore((s) => s.registerWithUsername);
   const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle);
   const clearError = useAuthStore((s) => s.clearError);
 
-  const [mode, setMode] = useState<LoginMode>('user');
+  const [mode, setMode] = useState<LoginMode>('login');
   const [username, setUsername] = useState('');
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
+  const [password, setPassword] = useState('');
+
+  const isRegister = mode === 'register';
 
   if (user) {
-    return <Navigate to={user.role === 'admin' ? '/admin' : '/'} replace />;
+    return <Navigate to={isAdminUser(user) ? '/admin' : '/'} replace />;
   }
 
   const handleModeChange = (nextMode: LoginMode) => {
@@ -31,14 +38,11 @@ export function LoginPage() {
     if (error) clearError();
   };
 
-  const handleUsernameSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    void loginWithUsername(username);
-  };
-
-  const handleAdminSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    void loginAsAdmin(adminEmail, adminPassword);
+    void (isRegister
+      ? registerWithUsername(username, password)
+      : loginWithUsername(username, password));
   };
 
   return (
@@ -71,30 +75,21 @@ export function LoginPage() {
         </div>
 
         <div className="mt-6 grid grid-cols-2 rounded-lg bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => handleModeChange('user')}
-            className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-colors ${
-              mode === 'user'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <User className="h-3.5 w-3.5" />
-            Người dùng
-          </button>
-          <button
-            type="button"
-            onClick={() => handleModeChange('admin')}
-            className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition-colors ${
-              mode === 'admin'
-                ? 'bg-white text-primary-700 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <Shield className="h-3.5 w-3.5" />
-            Quản trị (Admin)
-          </button>
+          {LOGIN_TABS.map((tab) => (
+            <button
+              key={tab.mode}
+              type="button"
+              aria-pressed={mode === tab.mode}
+              onClick={() => handleModeChange(tab.mode)}
+              className={`rounded-md py-1.5 text-xs font-semibold transition-colors ${
+                mode === tab.mode
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         {!isFirebaseConfigured && (
@@ -111,141 +106,96 @@ export function LoginPage() {
           </div>
         )}
 
-        {mode === 'user' ? (
-          <>
-            <form
-              onSubmit={handleUsernameSubmit}
-              className="mt-5 space-y-3 text-left"
+        <form onSubmit={handleSubmit} className="mt-5 space-y-3 text-left">
+          <div>
+            <label
+              htmlFor="username-input"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
             >
-              <div>
-                <label
-                  htmlFor="username-input"
-                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
-                >
-                  Đăng nhập bằng tên người dùng
-                </label>
-                <div className="relative">
-                  <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="username-input"
-                    type="text"
-                    value={username}
-                    onChange={(e) => {
-                      setUsername(e.target.value);
-                      if (error) clearError();
-                    }}
-                    placeholder="VD: Minh Tú, minhtu01..."
-                    className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                    autoComplete="username"
-                  />
-                </div>
-                <p className="mt-1.5 text-xs text-slate-500">
-                  Mỗi tên người dùng có thư viện bộ đề và lịch sử riêng. Nhập
-                  lại đúng tên đã tạo để truy cập từ thiết bị khác.
-                </p>
-              </div>
-
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full"
-                loading={loading}
-                disabled={!isFirebaseConfigured || username.trim().length < 2}
-              >
-                Đăng nhập bằng tên này
-              </Button>
-            </form>
-
-            <div className="my-4 flex items-center gap-3">
-              <div className="h-px flex-1 bg-slate-200" />
-              <span className="text-xs text-slate-400">hoặc</span>
-              <div className="h-px flex-1 bg-slate-200" />
+              Tên người dùng
+            </label>
+            <div className="relative">
+              <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                id="username-input"
+                type="text"
+                value={username}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  if (error) clearError();
+                }}
+                placeholder="VD: Minh Tú, minhtu01..."
+                className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                autoComplete="username"
+                required
+              />
             </div>
+          </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              className="w-full"
-              loading={loading}
-              disabled={!isFirebaseConfigured}
-              onClick={() => void loginWithGoogle()}
+          <div>
+            <label
+              htmlFor="password-input"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
             >
-              Đăng nhập với Google
-            </Button>
-            <p className="mt-2 text-[11px] text-slate-400">
-              Nếu mở link từ Zalo/Messenger trên điện thoại, hãy dùng tên người
-              dùng ở trên hoặc mở trang bằng Safari/Chrome.
+              Mật khẩu
+            </label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                id="password-input"
+                type="password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (error) clearError();
+                }}
+                className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                autoComplete={isRegister ? 'new-password' : 'current-password'}
+                minLength={isRegister ? MIN_PASSWORD_LENGTH : undefined}
+                required
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-slate-500">
+              {isRegister
+                ? `Ít nhất ${MIN_PASSWORD_LENGTH} ký tự. Hãy ghi nhớ mật khẩu vì không thể lấy lại qua email.`
+                : 'Trước đây bạn chỉ đăng nhập bằng tên? Hãy tạo tài khoản mới rồi nhờ Admin chuyển bộ đề cũ sang.'}
             </p>
-          </>
-        ) : (
-          <form onSubmit={handleAdminSubmit} className="mt-5 space-y-3 text-left">
-            <div>
-              <label
-                htmlFor="admin-email-input"
-                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
-              >
-                Email Admin
-              </label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  id="admin-email-input"
-                  type="email"
-                  value={adminEmail}
-                  onChange={(e) => {
-                    setAdminEmail(e.target.value);
-                    if (error) clearError();
-                  }}
-                  placeholder="admin@example.com"
-                  className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                  autoComplete="email"
-                  required
-                />
-              </div>
-            </div>
+          </div>
 
-            <div>
-              <label
-                htmlFor="admin-password-input"
-                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-600"
-              >
-                Mật khẩu
-              </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  id="admin-password-input"
-                  type="password"
-                  value={adminPassword}
-                  onChange={(e) => {
-                    setAdminPassword(e.target.value);
-                    if (error) clearError();
-                  }}
-                  placeholder="Nhập mật khẩu Admin..."
-                  className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                  autoComplete="current-password"
-                  required
-                />
-              </div>
-            </div>
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full"
+            loading={loading}
+            disabled={
+              !isFirebaseConfigured || username.trim().length < 2 || !password
+            }
+          >
+            {isRegister ? 'Tạo tài khoản' : 'Đăng nhập'}
+          </Button>
+        </form>
 
-            <Button
-              type="submit"
-              size="lg"
-              className="w-full"
-              loading={loading}
-              disabled={
-                !isFirebaseConfigured ||
-                !adminEmail.trim() ||
-                !adminPassword
-              }
-            >
-              <Shield className="h-4 w-4" />
-              Đăng nhập trang Admin
-            </Button>
-          </form>
-        )}
+        <div className="my-4 flex items-center gap-3">
+          <div className="h-px flex-1 bg-slate-200" />
+          <span className="text-xs text-slate-400">hoặc</span>
+          <div className="h-px flex-1 bg-slate-200" />
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="md"
+          className="w-full"
+          loading={loading}
+          disabled={!isFirebaseConfigured}
+          onClick={() => void loginWithGoogle()}
+        >
+          Đăng nhập với Google
+        </Button>
+        <p className="mt-2 text-xs text-slate-500">
+          Nếu mở link từ Zalo/Messenger trên điện thoại, hãy dùng tên và mật
+          khẩu, hoặc mở trang bằng Safari/Chrome.
+        </p>
       </Card>
     </div>
   );

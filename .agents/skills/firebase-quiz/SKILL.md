@@ -67,6 +67,8 @@ export const auth = getAuth(app);
 
 ## 3. Firestore Security Rules
 
+> `firestore.rules` ở thư mục gốc là bản chuẩn. Đoạn dưới chỉ là ví dụ ban đầu, KHÔNG chép đè.
+
 File `firestore.rules`:
 ```
 rules_version = '2';

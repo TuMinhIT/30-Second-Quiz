@@ -7,31 +7,56 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
+    function isSelf(userId) {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    // Phải khớp với ADMIN_EMAIL trong src/services/authService.ts.
+    // Bắt buộc email_verified: ai cũng có thể đăng ký một email chưa xác minh.
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email == 'vominhtu1212004@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
     // ── Users ─────────────────────────────────────────────────
-    // Mở quyền cho phép lưu hồ sơ khi đăng nhập bằng tên user hoặc Google
     match /users/{userId} {
-      allow read, write: if true;
+      allow read: if isSelf(userId) || isAdmin();
+      allow create, update: if isAdmin()
+        || (isSelf(userId) && request.resource.data.role == 'user');
+      allow delete: if isAdmin();
     }
 
     // ── Question Sets ─────────────────────────────────────────
-    // Tạm thời mở quyền truy cập public khi tắt đăng nhập
     match /questionSets/{setId} {
-      allow read, write: if true;
+      // Người đã đăng nhập mở được bộ đề khi có link (ID ngẫu nhiên),
+      // nhưng chỉ liệt kê được bộ đề của chính mình.
+      allow get: if isAuthenticated();
+      allow list: if isAdmin() || isSelf(resource.data.ownerId);
+      allow create: if isSelf(request.resource.data.ownerId);
+      allow update: if isAdmin()
+        || (isSelf(resource.data.ownerId)
+          && request.resource.data.ownerId == resource.data.ownerId);
+      allow delete: if isAdmin() || isSelf(resource.data.ownerId);
 
-      // Subcollection: câu hỏi
       match /questions/{questionId} {
-        allow read, write: if true;
+        allow read: if isAuthenticated();
+        allow write: if isAdmin()
+          || isSelf(get(/databases/$(database)/documents/questionSets/$(setId)).data.ownerId);
       }
     }
 
     // ── Quiz Sessions ─────────────────────────────────────────
     match /quizSessions/{sessionId} {
-      allow read, create, delete: if true;
-      allow update: if false;
+      // resource == null: cho phép app nhận "không tồn tại" thay vì lỗi quyền
+      allow get: if isAuthenticated()
+        && (resource == null || isSelf(resource.data.userId) || isAdmin());
+      allow list: if isAdmin() || isSelf(resource.data.userId);
+      allow create: if isSelf(request.resource.data.userId);
+      // Admin chỉ được đổi chủ sở hữu (chuyển dữ liệu tài khoản cũ), không sửa điểm
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['userId']);
+      allow delete: if isAdmin();
     }
   }
 }

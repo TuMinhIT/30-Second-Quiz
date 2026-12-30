@@ -11,7 +11,7 @@ Tài liệu này định nghĩa các quy tắc và context để AI Agent hiểu
 2. Parse tự động thành ngân hàng câu hỏi
 3. Làm quiz với bộ đếm 30 giây/câu
 4. Lưu lịch sử & thống kê qua Firebase Firestore
-5. Đăng nhập Google qua Firebase Auth
+5. Đăng nhập Google hoặc tên + mật khẩu qua Firebase Auth
 
 ---
 

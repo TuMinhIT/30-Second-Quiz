@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowRightLeft,
   BookOpen,
   Check,
   ExternalLink,
   FileText,
   History,
   Pencil,
-  Plus,
   RefreshCw,
   Search,
   Shield,
@@ -21,14 +21,15 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import {
-  createUserByName,
   deleteQuizSessionByAdmin,
   deleteUserByAdmin,
   getAllUsers,
   getRecentQuizSessions,
   reassignQuestionSetOwner,
+  transferUserData,
   updateUserProfileByAdmin,
 } from '@/services/adminService';
+import { isLegacyUid } from '@/services/authService';
 import {
   deleteQuestionSet,
   getQuestionSets,
@@ -74,8 +75,9 @@ export function AdminPage() {
     null
   );
 
-  const [newUserName, setNewUserName] = useState('');
-  const [addingUser, setAddingUser] = useState(false);
+  const [transferFrom, setTransferFrom] = useState('');
+  const [transferTo, setTransferTo] = useState('');
+  const [transferring, setTransferring] = useState(false);
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [userNameDraft, setUserNameDraft] = useState('');
   const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(
@@ -132,6 +134,9 @@ export function AdminPage() {
     }
     return Array.from(map.values());
   }, [users, sets]);
+
+  const legacyUsers = mergedUsers.filter((u) => isLegacyUid(u.uid));
+  const activeUsers = mergedUsers.filter((u) => !isLegacyUid(u.uid));
 
   const userNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -263,28 +268,37 @@ export function AdminPage() {
     }
   };
 
-  const handleCreateUser = async (e: FormEvent<HTMLFormElement>) => {
+  const handleTransfer = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (newUserName.trim().length < 2) return;
-    setAddingUser(true);
+    if (!transferFrom || !transferTo) return;
+    setTransferring(true);
     setError(null);
     setNotice(null);
     try {
-      const created = await createUserByName(newUserName);
-      setUsers((prev) => {
-        const exists = prev.some((u) => u.uid === created.uid);
-        return exists
-          ? prev.map((u) => (u.uid === created.uid ? created : u))
-          : [created, ...prev];
-      });
-      setNewUserName('');
-      setNotice(`Đã tạo/cập nhật người dùng "${created.displayName}".`);
+      const moved = await transferUserData(transferFrom, transferTo);
+      setSets((prev) =>
+        prev.map((s) =>
+          s.ownerId === transferFrom ? { ...s, ownerId: transferTo } : s
+        )
+      );
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.userId === transferFrom ? { ...s, userId: transferTo } : s
+        )
+      );
+      setNotice(
+        `Đã chuyển ${moved.sets} bộ đề và ${moved.sessions} lượt làm bài sang "${
+          userNameMap.get(transferTo) ?? transferTo
+        }".`
+      );
+      setTransferFrom('');
+      setTransferTo('');
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Không thể tạo người dùng mới.'
+        err instanceof Error ? err.message : 'Không thể chuyển dữ liệu.'
       );
     } finally {
-      setAddingUser(false);
+      setTransferring(false);
     }
   };
 
@@ -703,26 +717,51 @@ export function AdminPage() {
               </div>
             </Card>
 
-            <Card className="p-4">
+            <Card className="space-y-2 p-4">
+              <p className="text-xs text-slate-600">
+                Chuyển bộ đề và lịch sử của tài khoản cũ (chỉ có tên) sang tài
+                khoản mới. Hãy xác minh đúng người trước khi chuyển.
+              </p>
               <form
-                onSubmit={handleCreateUser}
-                className="flex items-center gap-2"
+                onSubmit={(e) => void handleTransfer(e)}
+                className="flex flex-col gap-2 sm:flex-row sm:items-center"
               >
-                <input
-                  type="text"
-                  value={newUserName}
-                  onChange={(e) => setNewUserName(e.target.value)}
-                  placeholder="Thêm nhanh user mới theo tên..."
-                  className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
-                />
+                <select
+                  aria-label="Tài khoản cũ"
+                  value={transferFrom}
+                  onChange={(e) => setTransferFrom(e.target.value)}
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Tài khoản cũ...</option>
+                  {legacyUsers.map((u) => (
+                    <option key={u.uid} value={u.uid}>
+                      {u.displayName ?? u.uid} ({setCountByOwner.get(u.uid) ?? 0} bộ
+                      đề)
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Tài khoản mới"
+                  value={transferTo}
+                  onChange={(e) => setTransferTo(e.target.value)}
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Tài khoản mới...</option>
+                  {activeUsers.map((u) => (
+                    <option key={u.uid} value={u.uid}>
+                      {u.displayName ?? u.uid} ({setCountByOwner.get(u.uid) ?? 0} bộ
+                      đề)
+                    </option>
+                  ))}
+                </select>
                 <Button
                   type="submit"
                   size="sm"
-                  loading={addingUser}
-                  disabled={newUserName.trim().length < 2}
+                  loading={transferring}
+                  disabled={!transferFrom || !transferTo}
                 >
-                  <Plus className="h-4 w-4" />
-                  Tạo user
+                  <ArrowRightLeft className="h-4 w-4" />
+                  Chuyển
                 </Button>
               </form>
             </Card>
